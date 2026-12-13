@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 账户控制台</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --primary: #2563eb;
+    --primary-dark: #1d4ed8;
+    --green: #16a34a;
+    --red: #dc2626;
+    --amber: #d97706;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px 16px 64px; }
+  header.page-head {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 12px; margin-bottom: 24px;
+  }
+  header.page-head h1 { font-size: 22px; margin: 0; }
+  header.page-head .who { color: var(--muted); }
+
+  .grid { display: grid; gap: 16px; }
+  .grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 900px) {
+    .grid.cols-3, .grid.cols-2 { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+  }
+  .card h2 {
+    font-size: 15px; margin: 0 0 14px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--border);
+  }
+  .card h2 .sub { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 6px; }
+
+  /* 指标卡 */
+  .metric { display: flex; flex-direction: column; gap: 6px; }
+  .metric .label { color: var(--muted); font-size: 12px; }
+  .metric .value { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+  .metric .value.small { font-size: 20px; }
+  .metric .hint { color: var(--muted); font-size: 12px; }
+
+  /* 信息列表 */
+  .info-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 9px 0; border-bottom: 1px dashed var(--border); gap: 12px;
+  }
+  .info-row:last-child { border-bottom: none; }
+  .info-row .k { color: var(--muted); flex-shrink: 0; }
+  .info-row .v { text-align: right; word-break: break-all; }
+
+  /* 徽章 */
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-size: 12px; line-height: 1.6; white-space: nowrap;
+  }
+  .badge.ok    { background: #dcfce7; color: var(--green); }
+  .badge.warn  { background: #fef3c7; color: var(--amber); }
+  .badge.off   { background: #f3f4f6; color: var(--muted); }
+  .badge.err   { background: #fee2e2; color: var(--red); }
+
+  /* 按钮 */
+  button, .btn {
+    font: inherit; cursor: pointer; border-radius: 8px;
+    border: 1px solid var(--border); background: #fff; color: var(--text);
+    padding: 7px 14px; transition: all .15s;
+  }
+  button:hover { background: #f9fafb; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--primary); border-color: var(--primary); color: #fff;
+  }
+  .btn-primary:hover { background: var(--primary-dark); }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+
+  /* 表格 */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  td.mono, code, .mono {
+    font-family: "SF Mono", Consolas, "Courier New", monospace; font-size: 12.5px;
+  }
+
+  /* 工具栏 */
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .spacer { flex: 1; }
+  select {
+    font: inherit; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: #fff;
+  }
+
+  /* 测试结果 */
+  #test-result {
+    margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+    font-size: 13px; display: none; word-break: break-all;
+  }
+  #test-result.show { display: block; }
+  #test-result.ok   { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+  #test-result.fail { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+
+  /* 图表容器 */
+  .chart-wrap { position: relative; height: 320px; }
+
+  /* 模态框 */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(17,24,39,.5);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+    padding: 16px;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    background: #fff; border-radius: 12px; width: 100%; max-width: 420px;
+    padding: 22px 24px; box-shadow: 0 20px 50px rgba(0,0,0,.2);
+  }
+  .modal h3 { margin: 0 0 18px; font-size: 17px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
+  .field input {
+    width: 100%; padding: 9px 11px; border: 1px solid var(--border);
+    border-radius: 8px; font: inherit;
+  }
+  .field input:focus { outline: 2px solid #bfdbfe; border-color: var(--primary); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+  .form-msg { font-size: 13px; margin-top: 4px; min-height: 18px; }
+  .form-msg.err { color: var(--red); }
+  .form-msg.ok  { color: var(--green); }
+
+  .empty { color: var(--muted); text-align: center; padding: 18px 0; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header class="page-head">
+    <h1>AI 账户控制台</h1>
+    <span class="who">当前用户：{{ account.name }} · {{ account.email }}</span>
+  </header>
+
+  <!-- ============ 一、用量与余额指标 ============ -->
+  <section class="grid cols-3" style="margin-bottom:16px;">
+    <div class="card metric">
+      <span class="label">账户剩余 Token</span>
+      <span class="value">{{ "{:,}".format(account.tokens_remaining) }}</span>
+      <span class="hint">可用额度</span>
+    </div>
+    <div class="card metric">
+      <span class="label">账户当月已消耗 Token</span>
+      <span class="value">{{ "{:,}".format(account.tokens_month_used) }}</span>
+      <span class="hint">本自然月累计</span>
+    </div>
+    <div class="card metric">
+      <span class="label">账户总共消耗 Token</span>
+      <span class="value">{{ "{:,}".format(account.tokens_total_used) }}</span>
+      <span class="hint">历史累计</span>
+    </div>
+  </section>
+
+  <section class="grid cols-3" style="margin-bottom:24px;">
+    <div class="card metric">
+      <span class="label">账户剩余充值金额</span>
+      <span class="value small">¥ {{ "%.2f"|format(account.balance_remaining) }}</span>
+      <span class="hint">可用余额</span>
+    </div>
+    <div class="card metric">
+      <span class="label">账户当月已消耗充值金额</span>
+      <span class="value small">¥ {{ "%.2f"|format(account.balance_month_used) }}</span>
+      <span class="hint">本自然月累计</span>
+    </div>
+    <div class="card metric">
+      <span class="label">账户总共消耗充值金额</span>
+      <span class="value small">¥ {{ "%.2f"|format(account.balance_total_used) }}</span>
+      <span class="hint">历史累计</span>
+    </div>
+  </section>
+
+  <!-- ============ 二、账户信息 ============ -->
+  <section class="grid cols-2" style="margin-bottom:24px;">
+    <div class="card">
+      <h2>账户信息</h2>
+      <div class="info-row">
+        <span class="k">用户名</span>
+        <span class="v">{{ account.name }}</span>
+      </div>
+      <div class="info-row">
+        <span class="k">邮箱</span>
+        <span class="v">
+          {{ account.email }}
+          {% if account.email_verified %}
+            <span class="badge ok">已验证</span>
+          {% else %}
+            <span class="badge warn">未验证</span>
+            <button class="btn-sm" id="btn-verify" style="margin-left:6px;">去验证</button>
+          {% endif %}
+        </span>
+      </div>
+      <div class="info-row">
+        <span class="k">注册日期</span>
+        <span class="v">{{ account.registered_at }}</span>
+      </div>
+      <div class="info-row">
+        <span class="k">账户有效期</span>
+        <span class="v">{{ account.expires_at }}</span>
+      </div>
+      <div class="info-row">
+        <span class="k">密码</span>
+        <span class="v">
+          <button class="btn-sm" id="btn-open-pwd">修改密码</button>
+        </span>
+      </div>
+    </div>
+
+    <!-- ============ 三、API 地址与连通性测试 ============ -->
+    <div class="card">
+      <h2>API 地址与连通性</h2>
+      {% for ep in endpoints %}
+      <div class="info-row">
+        <span class="k">{{ ep.name }}</span>
+        <span class="v mono">{{ ep.base_url }}</span>
+      </div>
+      <div class="info-row">
+        <span class="k">文档</span>
+        <span class="v">
+          <a href="{{ ep.docs }}" target="_blank" rel="noopener">{{ ep.docs }}</a>
+        </span>
+      </div>
+      <div style="margin-top:14px;">
+        <button class="btn-primary" data-provider="{{ ep.id }}" onclick="testConnection(this)">
+          测试 {{ ep.name }} 连通性
+        </button>
+      </div>
+      {% endfor %}
+      <div id="test-result"></div>
+    </div>
+  </section>
+
+  <!-- ============ 四、按小时 Token 消耗折线图 ============ -->
+  <section class="card" style="margin-bottom:24px;">
+    <div class="toolbar" style="margin-bottom:14px;">
+      <h2 style="margin:0; border:none; padding:0;">按小时统计的历史消耗</h2>
+      <span class="sub" style="color:var(--muted); font-size:12px;">单位：Token / 金额</span>
+      <span class="spacer"></span>
+      <select id="hours-select">
+        <option value="24" selected>最近 24 小时</option>
+        <option value="48">最近 48 小时</option>
+        <option value="168">最近 7 天</option>
+      </select>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="hourlyChart"></canvas>
+    </div>
+  </section>
+
+  <!-- ============ 五、可用模型列表 ============ -->
+  <section class="card" style="margin-bottom:24px;">
+    <h2>可用模型列表</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>供应商</th>
+          <th>模型</th>
+          <th>上下文</th>
+          <th>类型</th>
+          <th>状态</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in models %}
+        <tr>
+          <td>{{ m.provider }}</td>
+          <td class="mono">{{ m.name }}</td>
+          <td>{{ m.context }}</td>
+          <td>{{ m.type }}</td>
+          <td>
+            {% if m.status == "可用" %}
+              <span class="badge ok">{{ m.status }}</span>
+            {% else %}
+              <span class="badge off">{{ m.status }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="empty">暂无模型</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ============ 六、已申请的 API Key ============ -->
+  <section class="card">
+    <h2>已申请的 API Key</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>名称</th>
+          <th>Key</th>
+          <th>创建时间</th>
+          <th>最后使用</th>
+          <th>状态</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for k in api_keys %}
+        <tr>
+          <td>{{ k.name }}</td>
+          <td class="mono">{{ k.key }}</td>
+          <td>{{ k.created_at }}</td>
+          <td>{{ k.last_used }}</td>
+          <td>
+            {% if k.status == "启用" %}
+              <span class="badge ok">{{ k.status }}</span>
+            {% else %}
+              <span class="badge off">{{ k.status }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="empty">暂无 API Key</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+</div>
+
+<!-- ============ 修改密码模态框 ============ -->
+<div class="modal-mask" id="pwd-modal">
+  <div class="modal">
+    <h3>修改密码</h3>
+    <form id="pwd-form">
+      <div class="field">
+        <label for="old-pwd">当前密码</label>
+        <input type="password" id="old-pwd" autocomplete="current-password" required>
+      </div>
+      <div class="field">
+        <label for="new-pwd">新密码（至少 8 位）</label>
+        <input type="password" id="new-pwd" autocomplete="new-password" minlength="8" required>
+      </div>
+      <div class="field">
+        <label for="new-pwd2">确认新密码</label>
+        <input type="password" id="new-pwd2" autocomplete="new-password" minlength="8" required>
+      </div>
+      <div class="form-msg" id="pwd-msg"></div>
+      <div class="modal-actions">
+        <button type="button" id="btn-cancel-pwd">取消</button>
+        <button type="submit" class="btn-primary" id="btn-submit-pwd">确认修改</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+/* ---------------- 通用 ---------------- */
+function fmt(n) { return Number(n || 0).toLocaleString('zh-CN'); }
+function fmtMoney(n) { return '¥ ' + Number(n || 0).toFixed(2); }
+
+/* ---------------- 1. 连通性测试 ---------------- */
+async function testConnection(btn) {
+  const result = document.getElementById('test-result');
+  const provider = btn.dataset.provider;
+  const original = btn.textContent;
+
+  btn.disabled = true;
+  btn.textContent = '测试中…';
+  result.className = '';
+  result.style.display = 'none';
+
+  try {
+    const resp = await fetch('/api/test-connection', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: provider })
+    });
+    const data = await resp.json();
+
+    result.classList.add('show');
+    if (data.ok) {
+      result.classList.add('ok');
+      result.textContent = `✓ 连接成功（HTTP ${data.status}）`;
+    } else {
+      result.classList.add('fail');
+      result.textContent = `✗ 连接失败：${data.error || ('HTTP ' + data.status)}`;
+    }
+  } catch (err) {
+    result.classList.add('show', 'fail');
+    result.textContent = '✗ 请求出错：' + err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = original;
+  }
+}
+
+/* ---------------- 2. 按小时折线图 ---------------- */
+let chartInstance = null;
+
+async function loadChart(hours) {
+  const ctx = document.getElementById('hourlyChart');
+  let data;
+  try {
+    const resp = await fetch('/api/hourly-usage?hours=' + encodeURIComponent(hours));
+    data = await resp.json();
+  } catch (err) {
+    console.error('加载图表数据失败', err);
+    return;
+  }
+
+  if (chartInstance) { chartInstance.destroy(); }
+
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.labels,
+      datasets: [
+        {
+          label: 'Token 消耗',
+          data: data.tokens,
+          borderColor: '#2563eb',
+          backgroundColor: 'rgba(37, 99, 235, 0.12)',
+          borderWidth: 2,
+          pointRadius: 2,
+          pointHoverRadius: 5,
+          tension: 0.3,
+          fill: true,
+          yAxisID: 'y'
+        },
+        {
+          label: '金额消耗 (¥)',
+          data: data.cost,
+          borderColor: '#16a34a',
+          backgroundColor: 'rgba(22, 163, 74, 0.08)',
+          borderWidth: 2,
+          borderDash: [5, 4],
+          pointRadius: 2,
+          pointHoverRadius: 5,
+          tension: 0.3,
+          fill: false,
+          yAxisID: 'y1'
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'top', labels: { boxWidth: 14, usePointStyle: true } },
+        tooltip: {
+          callbacks: {
+            label: function (item) {
+              if (item.dataset.yAxisID === 'y1') {
+                return item.dataset.label + '：¥ ' + Number(item.parsed.y).toFixed(2);
+              }
+              return item.dataset.label + '：' + fmt(item.parsed.y);
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12, font: { size: 11 } }
+        },
+        y: {
+          position: 'left',
+          beginAtZero: true,
+          title: { display: true, text: 'Token' },
+          ticks: { callback: v => fmt(v) }
+        },
+        y1: {
+          position: 'right',
+          beginAtZero: true,
+          grid: { drawOnChartArea: false },
+          title: { display: true, text: '金额 (¥)' },
+          ticks: { callback: v => '¥' + Number(v).toFixed(2) }
+        }
+      }
+    }
+  });
+}
+
+document.getElementById('hours-select').addEventListener('change', function () {
+  loadChart(this.value);
+});
+
+/* ---------------- 3. 修改密码 ---------------- */
+const pwdModal = document.getElementById('pwd-modal');
+const pwdForm  = document.getElementById('pwd-form');
+const pwdMsg   = document.getElementById('pwd-msg');
+
+document.getElementById('btn-open-pwd').addEventListener('click', function () {
+  pwdForm.reset();
+  pwdMsg.textContent = '';
+  pwdMsg.className = 'form-msg';
+  pwdModal.classList.add('show');
+});
+
+document.getElementById('btn-cancel-pwd').addEventListener('click', function () {
+  pwdModal.classList.remove('show');
+});
+
+pwdModal.addEventListener('click', function (e) {
+  if (e.target === pwdModal) pwdModal.classList.remove('show');
+});
+
+pwdForm.addEventListener('submit', async function (e) {
+  e.preventDefault();
+  const oldPwd = document.getElementById('old-pwd').value;
+  const newPwd = document.getElementById('new-pwd').value;
+  const newPwd2 = document.getElementById('new-pwd2').value;
+
+  pwdMsg.className = 'form-msg';
+  if (newPwd !== newPwd2) {
+    pwdMsg.textContent = '两次输入的新密码不一致';
+    pwdMsg.classList.add('err');
+    return;
+  }
+  if (newPwd.length < 8) {
+    pwdMsg.textContent = '新密码至少 8 位';
+    pwdMsg.classList.add('err');
+    return;
+  }
+
+  const btn = document.getElementById('btn-submit-pwd');
+  btn.disabled = true;
+  btn.textContent = '提交中…';
+
+  try {
+    const resp = await fetch('/api/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ old_password: oldPwd, new_password: newPwd })
+    });
+    const data = await resp.json();
+    if (data.ok) {
+      pwdMsg.textContent = data.message || '修改成功';
+      pwdMsg.classList.add('ok');
+      setTimeout(() => pwdModal.classList.remove('show'), 1200);
+    } else {
+      pwdMsg.textContent = data.message || '修改失败';
+      pwdMsg.classList.add('err');
+    }
+  } catch (err) {
+    pwdMsg.textContent = '请求出错：' + err.message;
+    pwdMsg.classList.add('err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '确认修改';
+  }
+});
+
+/* ---------------- 4. 邮箱验证 ---------------- */
+const btnVerify = document.getElementById('btn-verify');
+if (btnVerify) {
+  btnVerify.addEventListener('click', async function () {
+    btnVerify.disabled = true;
+    const original = btnVerify.textContent;
+    btnVerify.textContent = '发送中…';
+    try {
+      const resp = await fetch('/api/send-verification', { method: 'POST' });
+      const data = await resp.json();
+      alert(data.message || '验证邮件已发送');
+    } catch (err) {
+      alert('发送失败：' + err.message);
+    } finally {
+      btnVerify.disabled = false;
+      btnVerify.textContent = original;
+    }
+  });
+}
+
+/* ---------------- 初始化 ---------------- */
+loadChart(24);
+</script>
+</body>
+</html>
